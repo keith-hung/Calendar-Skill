@@ -34,15 +34,91 @@ This skill reads calendar events from Outlook via ICS subscription URL.
    - If still showing placeholder, guide user to complete the setup
 2. **Fetch ICS**: Use WebFetch to retrieve the ICS URL
 3. **Parse Events**: Extract VEVENT blocks from the ICS content
-4. **Extract Fields** for each event:
+4. **Identify Event Types**:
+   - Has `RRULE` line → Recurring event (needs expansion)
+   - No `RRULE` line → Single event (use DTSTART directly)
+5. **Extract Fields** for each event:
    - `SUMMARY` → Event title
    - `DTSTART` → Start time (convert from UTC if needed, Taiwan timezone is UTC+8)
    - `DTEND` → End time
+   - `RRULE` → Recurrence rule (if present)
    - `LOCATION` → Location (if present)
    - `DESCRIPTION` → Description (if present)
    - `STATUS` → Status (CONFIRMED, TENTATIVE, CANCELLED)
-5. **Filter**: Based on user's request (today, this week, specific date)
-6. **Format Output**: Present as a readable table
+6. **Expand Recurring Events**: Use Python to expand RRULE (see below)
+7. **Filter**: Based on user's request (today, this week, specific date)
+8. **Format Output**: Present as a readable table
+
+## Recurring Events (RRULE) Handling
+
+### Identify Recurring Events
+
+A VEVENT with `RRULE` is a recurring event:
+
+```
+BEGIN:VEVENT
+DTSTART:20250103T020000Z
+RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR   ← This line = recurring
+SUMMARY:Biweekly Meeting
+END:VEVENT
+```
+
+### Common RRULE Parameters
+
+| Parameter | Meaning | Example |
+|-----------|---------|---------|
+| `FREQ` | Frequency | DAILY, WEEKLY, MONTHLY, YEARLY |
+| `INTERVAL` | Every N periods | 2 = every 2 weeks |
+| `BYDAY` | Day of week | MO, TU, WE, TH, FR, SA, SU |
+| `UNTIL` | End date | 20251231T235959Z |
+| `COUNT` | Total occurrences | 10 |
+
+### Expand RRULE with Python
+
+Use inline Python with `dateutil` (pre-installed on macOS) to expand recurring events:
+
+```bash
+python3 -c "
+from dateutil.rrule import rrulestr
+from dateutil.parser import parse
+from datetime import datetime, timedelta
+
+# Input: DTSTART and RRULE from ICS
+dtstart = parse('20250103T100000')
+rrule_str = 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR'
+event_duration = timedelta(hours=2)  # from DTEND - DTSTART
+
+# Query range (e.g., December 2025)
+range_start = datetime(2025, 12, 1)
+range_end = datetime(2025, 12, 31, 23, 59, 59)
+
+# Expand
+rule = rrulestr(rrule_str, dtstart=dtstart)
+for dt in rule.between(range_start, range_end, inc=True):
+    end = dt + event_duration
+    print(f'{dt.strftime(\"%Y-%m-%d %H:%M\")}-{end.strftime(\"%H:%M\")}')
+"
+```
+
+### Processing Flow
+
+```
+Fetch ICS
+    ↓
+Split into VEVENTs
+    ↓
+┌─────────────────────────────────┐
+│ For each VEVENT:                │
+│  ├─ Has RRULE? → Expand to range│
+│  └─ No RRULE?  → Use as-is      │
+└─────────────────────────────────┘
+    ↓
+Merge all events
+    ↓
+Sort by datetime
+    ↓
+Output table
+```
 
 ## Date/Time Handling
 
