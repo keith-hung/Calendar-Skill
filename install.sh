@@ -16,7 +16,18 @@ mkdir -p "$TARGET_DIR"
 # Copy skill files
 cp -r "$(dirname "$0")/outlook-calendar" "$TARGET_DIR/"
 
+# Ensure script is executable
+chmod +x "$TARGET_DIR/outlook-calendar/ics_parser.py"
+
 echo "Done!"
 echo ""
-echo "Next step: Edit $TARGET_DIR/outlook-calendar/SKILL.md"
-echo "           Replace <YOUR_ICS_URL_HERE> with your Outlook ICS URL"
+echo "Files installed:"
+echo "  - $TARGET_DIR/outlook-calendar/SKILL.md"
+echo "  - $TARGET_DIR/outlook-calendar/ics_parser.py"
+echo ""
+echo "Next step:"
+echo "  Edit $TARGET_DIR/outlook-calendar/SKILL.md"
+echo "  Replace <YOUR_ICS_URL_HERE> with your Outlook ICS URL"
+echo ""
+echo "Prerequisite:"
+echo "  uv must be installed: https://docs.astral.sh/uv/"

@@ -30,26 +30,76 @@ This skill reads calendar events from Outlook via ICS subscription URL.
 
 ## Execution Steps
 
-1. **Read Config**: Get ICS URL from the configuration section above
-   - If still showing placeholder, guide user to complete the setup
-2. **Fetch ICS**: Use WebFetch to retrieve the ICS URL
-3. **Parse Events**: Extract VEVENT blocks from the ICS content
-4. **Identify Event Types**:
-   - Has `RRULE` line → Recurring event (needs expansion)
-   - No `RRULE` line → Single event (use DTSTART directly)
-5. **Extract Fields** for each event:
-   - `SUMMARY` → Event title
-   - `DTSTART` → Start time (convert from UTC if needed, Taiwan timezone is UTC+8)
-   - `DTEND` → End time
-   - `RRULE` → Recurrence rule (if present)
-   - `LOCATION` → Location (if present)
-   - `DESCRIPTION` → Description (if present)
-   - `STATUS` → Status (CONFIRMED, TENTATIVE, CANCELLED)
-6. **Expand Recurring Events**: Use Python to expand RRULE (see below)
-7. **Filter**: Based on user's request (today, this week, specific date)
-8. **Format Output**: Present as a readable table
+### Method 1: Use ics_parser.py (Recommended)
 
-## Recurring Events (RRULE) Handling
+The skill includes `ics_parser.py` that handles all parsing and RRULE expansion.
+
+**Prerequisite**: [uv](https://docs.astral.sh/uv/) must be installed.
+
+```bash
+# Get today's date
+TODAY=$(date +%Y-%m-%d)
+
+# Parse events for today
+uv run ~/.claude/skills/outlook-calendar/ics_parser.py \
+  --url "ICS_URL_HERE" \
+  --start "$TODAY" \
+  --end "$TODAY"
+
+# Parse events for a date range
+uv run ~/.claude/skills/outlook-calendar/ics_parser.py \
+  --url "ICS_URL_HERE" \
+  --start 2025-12-01 \
+  --end 2025-12-31
+
+# Output as JSON
+uv run ~/.claude/skills/outlook-calendar/ics_parser.py \
+  --url "ICS_URL_HERE" \
+  --start 2025-12-01 \
+  --end 2025-12-31 \
+  --format json
+
+# Debug mode (shows event counts)
+uv run ~/.claude/skills/outlook-calendar/ics_parser.py \
+  --url "ICS_URL_HERE" \
+  --start 2025-12-01 \
+  --end 2025-12-31 \
+  --debug
+```
+
+### Method 2: Manual Parsing with WebFetch
+
+If the script is not available, use WebFetch and parse manually:
+
+1. **Fetch ICS**: Use WebFetch to retrieve the ICS URL
+2. **Parse Events**: Extract VEVENT blocks
+3. **Handle RRULE**: Expand recurring events (see RRULE Reference below)
+4. **Filter & Format**: Filter by date range and output as table
+
+## Script Features
+
+The `ics_parser.py` script handles:
+
+- ✅ All 3 DTSTART formats (UTC, TZID, all-day)
+- ✅ RRULE expansion (WEEKLY, DAILY with BYDAY, INTERVAL, UNTIL, COUNT)
+- ✅ Automatic timezone conversion (UTC → Taipei UTC+8)
+- ✅ Dependencies auto-installed by uv
+- ✅ Table or JSON output format
+- ✅ Debug mode for troubleshooting
+
+## Output Format
+
+The script outputs a markdown table:
+
+| Date | Time | Event | Location |
+|------|------|-------|----------|
+| 2025-12-02 (Tue) | 10:30-11:00 | 🔄 Standup Meeting | Microsoft Teams |
+| 2025-12-02 (Tue) | 14:00-15:00 | 🔄 Weekly Meeting | Conference Room |
+| 2025-12-03 (Wed) | 09:00-10:00 | Project Review | Zoom |
+
+- 🔄 indicates a recurring event
+
+## RRULE Reference
 
 ### Identify Recurring Events
 
@@ -57,9 +107,9 @@ A VEVENT with `RRULE` is a recurring event:
 
 ```
 BEGIN:VEVENT
-DTSTART:20250103T020000Z
-RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR   ← This line = recurring
-SUMMARY:Biweekly Meeting
+DTSTART;TZID=Taipei Standard Time:20250424T103000
+RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR
+SUMMARY:Standup Meeting
 END:VEVENT
 ```
 
@@ -73,123 +123,15 @@ END:VEVENT
 | `UNTIL` | End date | 20251231T235959Z |
 | `COUNT` | Total occurrences | 10 |
 
-### Expand RRULE with Python
+### DTSTART Formats
 
-Use inline Python with `dateutil` (pre-installed on macOS) to expand recurring events:
-
-```bash
-python3 -c "
-from dateutil.rrule import rrulestr
-from dateutil.parser import parse
-from datetime import datetime, timedelta
-
-# Input: DTSTART and RRULE from ICS
-dtstart = parse('20250103T100000')
-rrule_str = 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR'
-event_duration = timedelta(hours=2)  # from DTEND - DTSTART
-
-# Query range (e.g., December 2025)
-range_start = datetime(2025, 12, 1)
-range_end = datetime(2025, 12, 31, 23, 59, 59)
-
-# Expand
-rule = rrulestr(rrule_str, dtstart=dtstart)
-for dt in rule.between(range_start, range_end, inc=True):
-    end = dt + event_duration
-    print(f'{dt.strftime(\"%Y-%m-%d %H:%M\")}-{end.strftime(\"%H:%M\")}')
-"
-```
-
-### Processing Flow
-
-```
-Fetch ICS
-    ↓
-Split into VEVENTs (BEGIN:VEVENT ... END:VEVENT)
-    ↓
-┌─────────────────────────────────────────────────┐
-│ For each VEVENT:                                │
-│  1. Parse DTSTART (use robust regex method)     │
-│     └─ If parse fails → Log warning, skip event │
-│  2. Parse DTEND                                 │
-│  3. Calculate duration (DTEND - DTSTART)        │
-│  4. Extract SUMMARY, LOCATION, etc.             │
-│  5. Check for RRULE:                            │
-│     ├─ Has RRULE → Expand to query date range   │
-│     └─ No RRULE → Single event, check if in range│
-└─────────────────────────────────────────────────┘
-    ↓
-Merge all events (single + expanded recurring)
-    ↓
-Sort by datetime
-    ↓
-Output table
-```
-
-> ⚠️ **Critical**: Do NOT skip entire VEVENT if one field fails. Always try to parse DTSTART and RRULE even if other fields have issues.
-
-## Date/Time Handling
-
-### DTSTART Formats (Critical)
-
-Outlook ICS uses **3 different DTSTART formats**. Must handle all:
+Outlook ICS uses 3 different formats:
 
 | Format | Example | Timezone |
 |--------|---------|----------|
 | UTC | `DTSTART:20251211T060000Z` | UTC (convert +8) |
 | With TZID | `DTSTART;TZID=Taipei Standard Time:20250424T103000` | Local time |
 | All-day | `DTSTART;VALUE=DATE:20251225` | Date only |
-
-### Parsing DTSTART (Robust Method)
-
-Use regex to extract datetime, ignoring TZID prefix:
-
-```python
-import re
-from datetime import datetime, timedelta
-
-def parse_ics_datetime(dt_line):
-    """Parse DTSTART/DTEND from ICS, handling all Outlook formats."""
-    if not dt_line:
-        return None
-
-    # Extract datetime portion using regex
-    match = re.search(r'(\d{8}T?\d{0,6}Z?)', dt_line)
-    if not match:
-        return None
-
-    dt_str = match.group(1)
-    try:
-        if 'T' in dt_str:
-            if dt_str.endswith('Z'):
-                # UTC format: convert to Taipei (UTC+8)
-                dt = datetime.strptime(dt_str, '%Y%m%dT%H%M%SZ')
-                dt = dt + timedelta(hours=8)
-            else:
-                # Local time (TZID format): use as-is
-                dt = datetime.strptime(dt_str, '%Y%m%dT%H%M%S')
-        else:
-            # All-day event
-            dt = datetime.strptime(dt_str, '%Y%m%d')
-        return dt
-    except ValueError:
-        return None
-```
-
-### Timezone Rules
-
-- `Z` suffix = UTC → Add 8 hours for Taiwan
-- `TZID=Taipei Standard Time` = Already local → Use as-is
-- No timezone = Assume local time
-
-## Output Format
-
-Present results as a table:
-
-| Time | Event | Location |
-|------|-------|----------|
-| 09:00-10:00 | Weekly Standup | Meeting Room A |
-| 14:00-15:00 | 1:1 with Manager | Teams |
 
 ## Example Queries
 
@@ -198,81 +140,33 @@ Present results as a table:
 - "Am I free tomorrow afternoon?"
 - "What's on my schedule for 12/5?"
 
-## Prerequisites Check
+## Troubleshooting
 
-### Check dateutil Installation
-
-macOS does **not** include `python-dateutil` by default. Check and install if needed:
+### Quick Debug
 
 ```bash
-# Check if dateutil is available
-python3 -c "from dateutil.rrule import rrulestr; print('OK')" 2>/dev/null || echo "NOT INSTALLED"
-
-# Install if missing
-pip3 install python-dateutil
+# Run with debug flag
+uv run ics_parser.py --url "..." --start 2025-12-01 --end 2025-12-31 --debug
 ```
 
-### Fallback Without dateutil
+Output shows:
+- Total VEVENTs in ICS
+- Number of recurring events
+- Whether dateutil is available
+- Events found in range
 
-If dateutil is unavailable, use manual RRULE expansion (limited support):
+### Common Issues
 
-```python
-# Simple weekly recurrence without dateutil
-from datetime import datetime, timedelta
-
-def expand_weekly(dtstart, interval, byday, range_start, range_end):
-    """Expand weekly RRULE without dateutil (basic implementation)."""
-    day_map = {'MO': 0, 'TU': 1, 'WE': 2, 'TH': 3, 'FR': 4, 'SA': 5, 'SU': 6}
-    target_days = [day_map[d] for d in byday.split(',')]
-
-    results = []
-    current = range_start
-    while current <= range_end:
-        if current.weekday() in target_days and current >= dtstart:
-            week_diff = (current - dtstart).days // 7
-            if week_diff % interval == 0:
-                results.append(current)
-        current += timedelta(days=1)
-    return results
-```
-
-## Debugging
-
-### Quick Verification Commands
-
-Before parsing, verify ICS content:
-
-```bash
-# Count total VEVENTs
-grep -c "BEGIN:VEVENT" calendar.ics
-
-# Count recurring events (has RRULE)
-grep -c "RRULE:" calendar.ics
-
-# List all recurring event titles
-grep -B10 "RRULE:" calendar.ics | grep "SUMMARY:" | sed 's/SUMMARY://'
-
-# Check DTSTART formats in use
-grep "DTSTART" calendar.ics | head -20
-```
-
-### Validate Parsing Results
-
-After parsing, compare counts:
-
-| Check | Command | Expected |
-|-------|---------|----------|
-| Total VEVENTs | `grep -c "BEGIN:VEVENT"` | N |
-| With RRULE | `grep -c "RRULE:"` | R |
-| Single events | N - R | S |
-| Parsed events | (your result) | Should be ≥ N |
-
-If parsed < N, some events were skipped due to parsing errors.
+| Issue | Solution |
+|-------|----------|
+| `uv: command not found` | Install uv: `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| No events found | Check date range matches your query |
+| Script not found | Run install.sh to install skill |
+| ICS URL placeholder | Edit SKILL.md and configure your ICS URL |
 
 ## Error Handling
 
 - If ICS URL shows placeholder: Guide user to edit this file and configure their ICS URL
-- If WebFetch fails: Check if ICS URL is valid and accessible
+- If uv not found: Install uv first (see README)
 - If no events found: Confirm the date range and calendar permissions
-- If parsing fails: ICS format may be non-standard, report the raw content
-- If event count mismatch: Check DTSTART format parsing (see Debugging section)
+- If parsing fails: Use `--debug` flag to see event counts

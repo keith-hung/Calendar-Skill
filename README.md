@@ -8,13 +8,37 @@ A Claude Code Skill that reads your Outlook calendar via ICS subscription URL.
 - No admin approval required (uses ICS subscription)
 - Query by date range (today, this week, specific dates)
 - Timezone-aware (converts to local time)
+- Automatic recurring event (RRULE) expansion
+- Handles all Outlook DTSTART formats
+
+## Prerequisites
+
+### uv (Required)
+
+This skill uses [uv](https://docs.astral.sh/uv/) to run the ICS parser script with automatic dependency management.
+
+**Install uv:**
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Or with Homebrew
+brew install uv
+```
+
+**Verify installation:**
+
+```bash
+uv --version
+```
 
 ## Installation
 
 ### Option 1: Global (for personal use across all projects)
 
 ```bash
-git clone https://github.com/your-org/Calendar-Skill.git
+git clone https://github.com/keith-hung/Calendar-Skill.git
 cd Calendar-Skill
 ./install.sh
 ```
@@ -22,7 +46,7 @@ cd Calendar-Skill
 ### Option 2: Project-level (for team use)
 
 ```bash
-git clone https://github.com/your-org/Calendar-Skill.git
+git clone https://github.com/keith-hung/Calendar-Skill.git
 cd Calendar-Skill
 ./install.sh /path/to/your-project
 ```
@@ -125,6 +149,7 @@ Claude will automatically invoke this skill and display your calendar events.
 
 | Issue | Solution |
 |-------|----------|
+| `uv: command not found` | Install uv (see Prerequisites section) |
 | Empty calendar | Check if ICS URL in SKILL.md is configured correctly |
 | Cannot publish calendar | Contact IT admin - this feature may be disabled |
 | Events not updating | ICS reflects server-side data; wait a few minutes |
