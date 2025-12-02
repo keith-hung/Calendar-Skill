@@ -31,12 +31,46 @@ cd Calendar-Skill
 
 ### Step 1: Get your ICS URL from Outlook
 
-1. Open [Outlook Web](https://outlook.office365.com)
-2. Go to **Calendar**
-3. Click **Settings** (gear icon) → **View all Outlook settings**
-4. Navigate to **Calendar** → **Shared calendars**
-5. Under **Publish a calendar**, select your calendar and permissions
-6. Click **Publish** and copy the **ICS** link
+> ⚠️ **Important**: ICS publishing is **only available via Outlook Web (OWA)**.
+> The macOS and Windows Outlook desktop apps do **not** have this feature.
+
+#### Using Outlook Web (Required)
+
+1. Open [Outlook Web](https://outlook.office365.com) in your browser
+2. Click **Calendar** icon in the left sidebar
+3. Click **Settings** (⚙️ gear icon, top right)
+4. Click **View all Outlook settings** at the bottom
+5. Navigate to: **Calendar** → **Shared calendars**
+6. Scroll down to **Publish a calendar** section
+7. Select your calendar from the dropdown
+8. Choose permission level:
+   - **Can view all details** - Recommended for personal use
+   - **Can view titles and locations** - Hide sensitive details
+9. Click **Publish**
+10. Copy the **ICS** link (not the HTML link)
+
+```
+┌─────────────────────────────────────────────────┐
+│ Publish a calendar                              │
+├─────────────────────────────────────────────────┤
+│ Select a calendar: [Calendar ▼]                 │
+│ Select permissions: [Can view all details ▼]    │
+│                                                 │
+│ [Publish]                                       │
+│                                                 │
+│ HTML: https://outlook.office365.com/.../html    │
+│ ICS:  https://outlook.office365.com/.../ics  ← Copy this │
+└─────────────────────────────────────────────────┘
+```
+
+#### Why OWA Only?
+
+| Client | Publish ICS | Subscribe ICS |
+|--------|-------------|---------------|
+| Outlook Web (OWA) | ✅ Yes | ✅ Yes |
+| Outlook for Mac | ❌ No | ✅ Yes |
+| Outlook for Windows | ❌ No | ✅ Yes |
+| Outlook Mobile | ❌ No | ❌ No |
 
 ### Step 2: Configure the Skill
 
